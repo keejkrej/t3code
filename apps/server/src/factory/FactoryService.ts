@@ -33,6 +33,7 @@ import * as Stream from "effect/Stream";
 import * as ServerConfig from "../config.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import { WorkflowAgents } from "../workflows/WorkflowAgents.ts";
+import { bundledTemplateFiles, bundledTemplateIds } from "./bundledTemplates.generated.ts";
 import {
   compileValidators,
   isFactoryFile,
@@ -42,7 +43,17 @@ import {
   type FactoryFile,
   type FactoryPlan,
   type FactoryProviderCatalogEntry,
+  type FactorySchemaDocs,
 } from "./FactoryDefinition.ts";
+import automationSchema from "./schemas/automation.schema.json" with { type: "json" };
+import benchmarkSuiteSchema from "./schemas/benchmark-suite.schema.json" with { type: "json" };
+import benchmarkTaskSchema from "./schemas/benchmark-task.schema.json" with { type: "json" };
+import commonSchema from "./schemas/common.schema.json" with { type: "json" };
+import factorySchema from "./schemas/factory.schema.json" with { type: "json" };
+import runnerSchema from "./schemas/runner.schema.json" with { type: "json" };
+import scorerSchema from "./schemas/scorer.schema.json" with { type: "json" };
+import webhookSchema from "./schemas/webhook.schema.json" with { type: "json" };
+import workerSchema from "./schemas/worker.schema.json" with { type: "json" };
 import { driveFactoryRun } from "./FactoryExecutor.ts";
 import * as FactoryStore from "./FactoryStore.ts";
 
@@ -57,6 +68,21 @@ const decodeStringArrayJson = Schema.decodeEffect(
 const decodeJson = Schema.decodeEffect(Schema.fromJsonString(Schema.Json));
 const decodeUnknownJson = Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown));
 const jsonText = (value: unknown): string => JSON.stringify(value);
+
+// The packaged server has no schema or template files on disk next to its
+// bundle, so the OFS schemas and bundled templates are imported into the
+// JavaScript itself; only the user's seeded copies live on disk.
+const factorySchemaDocs: FactorySchemaDocs = {
+  automation: automationSchema,
+  "benchmark-suite": benchmarkSuiteSchema,
+  "benchmark-task": benchmarkTaskSchema,
+  common: commonSchema,
+  factory: factorySchema,
+  runner: runnerSchema,
+  scorer: scorerSchema,
+  webhook: webhookSchema,
+  worker: workerSchema,
+};
 
 const isFactoryError = Schema.is(FactoryError);
 
@@ -114,19 +140,10 @@ const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const config = yield* ServerConfig.ServerConfig;
 
-  const bundledTemplatesDir = path.join(import.meta.dirname, "templates");
-  const schemasDir = path.join(import.meta.dirname, "schemas");
-
-  const validators: CompiledValidators = yield* Effect.gen(function* () {
-    const names = yield* fs.readDirectory(schemasDir);
-    const docs: Record<string, unknown> = {};
-    for (const name of names) {
-      if (!name.endsWith(".schema.json")) continue;
-      const text = yield* fs.readFileString(path.join(schemasDir, name));
-      docs[name.slice(0, -".schema.json".length)] = yield* decodeUnknownJson(text);
-    }
-    return compileValidators(docs);
-  }).pipe(Effect.mapError(toFactoryError));
+  const validators: CompiledValidators = yield* Effect.try({
+    try: () => compileValidators(factorySchemaDocs),
+    catch: toFactoryError,
+  });
 
   const readFilesRecursive: (
     dir: string,
@@ -172,11 +189,10 @@ const make = Effect.gen(function* () {
   // editing a template never writes into the app installation.
   const seedBundled = Effect.gen(function* () {
     yield* fs.makeDirectory(config.factoriesDir, { recursive: true });
-    for (const id of yield* listTemplateIds(bundledTemplatesDir)) {
+    for (const id of bundledTemplateIds) {
       const target = path.join(config.factoriesDir, id);
       if (yield* fs.exists(path.join(target, "factory.yaml"))) continue;
-      const files = yield* readFilesRecursive(path.join(bundledTemplatesDir, id));
-      for (const file of files) {
+      for (const file of bundledTemplateFiles[id] ?? []) {
         const destination = path.join(target, ...file.rel.split("/"));
         yield* fs.makeDirectory(path.dirname(destination), { recursive: true });
         yield* fs.writeFileString(destination, file.content);
@@ -201,13 +217,14 @@ const make = Effect.gen(function* () {
   const loadTemplateBody = Effect.fn("FactoryService.loadTemplate")(function* (id: string) {
     yield* seedBundled;
     const userDir = path.join(config.factoriesDir, id);
-    const bundledDir = path.join(bundledTemplatesDir, id);
     const inUserDir = yield* fs.exists(path.join(userDir, "factory.yaml"));
-    const directory = inUserDir ? userDir : bundledDir;
-    if (!(yield* fs.exists(path.join(directory, "factory.yaml")))) {
+    // Seeding puts every bundled template in the user dir; the embedded copy
+    // is the fallback when seeding could not write (read-only home).
+    const bundledFiles = bundledTemplateFiles[id];
+    if (!inUserDir && !bundledFiles) {
       return yield* new FactoryError({ message: `Factory template '${id}' was not found.` });
     }
-    const files = yield* readFilesRecursive(directory);
+    const files = inUserDir ? yield* readFilesRecursive(userDir) : (bundledFiles ?? []);
     const catalog = yield* providerCatalog;
     const plan = planFactory(loadFactoryFromFiles(files), validators, catalog);
     const version = yield* store.registerVersion({
@@ -220,7 +237,7 @@ const make = Effect.gen(function* () {
     });
     return {
       id,
-      directory,
+      directory: userDir,
       editable: inUserDir,
       plan,
       files,
@@ -271,7 +288,7 @@ const make = Effect.gen(function* () {
   const listTemplatesEffect = Effect.gen(function* () {
     yield* seedBundled;
     const userIds = yield* listTemplateIds(config.factoriesDir);
-    const bundledIds = yield* listTemplateIds(bundledTemplatesDir);
+    const bundledIds = bundledTemplateIds;
     const ids = [...new Set([...userIds, ...bundledIds])].toSorted();
     const templates: Array<FactoryTemplate> = [];
     for (const id of ids) {
