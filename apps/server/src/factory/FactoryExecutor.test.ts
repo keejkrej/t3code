@@ -8,7 +8,7 @@ import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 
 import * as ServerConfig from "../config.ts";
-import FactoryRunsMigration from "../persistence/Migrations/136_FactoryRuns.ts";
+import FactoryRunsMigration from "../persistence/Migrations/137_FactoryRuns.ts";
 import { WorkflowAgents } from "../workflows/WorkflowAgents.ts";
 import { driveFactoryRun } from "./FactoryExecutor.ts";
 import * as FactoryStore from "./FactoryStore.ts";
