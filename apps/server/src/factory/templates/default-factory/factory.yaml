@@ -1,0 +1,124 @@
+schemaVersion: "0.1"
+name: default-factory
+description: >-
+  The default desktop software factory. One goal in, a reviewed and verified
+  change out. Each station runs on a different agent registered in T3 Code,
+  using the subscriptions already signed in on this machine.
+
+codeForges:
+  - github
+
+repositories:
+  - owner: local
+    name: demo-target
+    x-t3:
+      localPath: demo-target
+
+workerDefaults:
+  harness:
+    type: muse
+    model: muse-wonder-full-1.0
+    reasoningLevel: high
+    auth:
+      source: environment
+  runner: desktop-windows
+
+scorerDefaults:
+  model: claude-haiku-5-5
+  runner: desktop-windows
+  x-t3:
+    providerInstanceId: claudeAgent
+
+x-t3:
+  template:
+    tagline: Full delivery line for a normal feature or fix.
+    bestFor: Features, fixes, and refactors that should be spec'd, built, reviewed, and verified.
+    pickerHint: Pick this when you do not yet know how big the job is. Triage will route small jobs past the spec station.
+
+blueprint:
+  worker: foreman
+  start:
+    to: triage
+  stages:
+    triage:
+      worker: triage
+      inputs: The goal as written by the requester, plus the target project folder.
+      outputs: >-
+        Scope assessment, affected files, risks, whether a spec is needed, and a
+        routing recommendation with reasons.
+      prompt: >-
+        Read the goal and inspect the target project. Assess scope honestly.
+        Name the files likely to change, the tests that should prove the work,
+        and any ambiguity. Do not write code. End by recommending exactly one
+        next station using the transition wording below.
+      to:
+        - stage: spec
+          when: A spec is needed because the goal is ambiguous, spans multiple files or a public contract, or the requester asked for one.
+        - stage: implement
+          when: The change is small, well-defined, and contained in one area, so no spec is needed.
+        - stage: handoff
+          when: The goal is only a question that can be answered from inspection, with no code change needed.
+
+    spec:
+      worker: spec-writer
+      inputs: Triage assessment and the original goal.
+      outputs: A short technical spec with acceptance checks and a verification plan.
+      prompt:
+        file: stages/spec.md
+      gates:
+        spec_signoff:
+          prompt: Review the spec produced by this station. Approve it to send the job to implementation, or send it back with revision notes.
+          outputs: "'approved' to proceed to implementation, or 'revise' with specific feedback."
+      to:
+        - stage: spec
+          when: The gate returned 'revise' with feedback. Revise the spec and present it again.
+        - stage: implement
+          when: The spec is approved, or no gate opened and the spec is ready to build.
+
+    implement:
+      worker: implementer
+      inputs: Triage assessment and the approved spec, when one was produced.
+      outputs: The code change, a list of files changed, and the exact test commands run with their results.
+      prompt: >-
+        Implement only what the goal and spec describe, following the project
+        conventions you find in the code. Keep the diff small. Run the project
+        tests and report real output. Do not review your own work.
+      to: review
+
+    review:
+      worker: reviewer
+      inputs: The implementation report, the changed files, and the spec or goal.
+      outputs: Findings with file and line, impact, and a concrete correction for each finding, or an explicit no-findings verdict.
+      prompt: >-
+        Review the current diff adversarially and independently. Check
+        correctness first, then scope, then tests. Report only real findings.
+        Never approve formally and never merge.
+      to:
+        - stage: implement
+          when: Unambiguous actionable findings remain that the implementer must fix.
+        - stage: verify
+          when: No actionable findings remain.
+
+    verify:
+      worker: verifier
+      inputs: The reviewed change and the verification plan from the spec or triage.
+      outputs: Fresh verification evidence from actually running the checks, with pass or fail per check.
+      prompt: >-
+        Run the project test suite and the acceptance checks from the spec.
+        Report exactly what you ran and what happened. Do not fix code in
+        this station; send failures back with evidence.
+      to:
+        - stage: implement
+          when: Any required check fails and the evidence points at the implementation.
+        - stage: handoff
+          when: All required checks pass.
+
+    handoff:
+      worker: foreman
+      inputs: Every station report from this run.
+      outputs: A final summary for the requester with what changed, evidence, and any remaining limits.
+      prompt: >-
+        Summarize the run for the requester. State what was built, which files
+        changed, what verification passed, and what remains open. A human
+        decides on merging; ending here means handoff, not merge.
+      to: end

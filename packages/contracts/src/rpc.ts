@@ -473,6 +473,25 @@ import {
   WorkflowRunsSubscribeInput,
 } from "./workflow.ts";
 import {
+  FactoryArtifactContent,
+  FactoryArtifactGetInput,
+  FactoryGateAnswerInput,
+  FactoryRequestError,
+  FactoryRunCancelInput,
+  FactoryRunCreateInput,
+  FactoryRunCreateResult,
+  FactoryRunDetail,
+  FactoryRunGetInput,
+  FactoryRunsSubscribeInput,
+  FactorySnapshot,
+  FactoryTemplateDetail,
+  FactoryTemplateGetInput,
+  FactoryTemplateSaveInput,
+  FactoryTemplateSaveResult,
+  FactoryTemplatesListInput,
+  FactoryTemplate,
+} from "./factory.ts";
+import {
   ScheduledTaskDeleteInput,
   ScheduledTaskDeleteResult,
   ScheduledTaskError,
@@ -694,6 +713,16 @@ export const WS_METHODS = {
   workflowsGetDefinition: "workflows.getDefinition",
   workflowsSaveDefinition: "workflows.saveDefinition",
   workflowsDeleteDefinition: "workflows.deleteDefinition",
+
+  factorySubscribe: "factory.subscribe",
+  factoryListTemplates: "factory.listTemplates",
+  factoryGetTemplate: "factory.getTemplate",
+  factoryCreateRun: "factory.createRun",
+  factoryGetRun: "factory.getRun",
+  factoryCancelRun: "factory.cancelRun",
+  factoryAnswerGate: "factory.answerGate",
+  factoryGetArtifact: "factory.getArtifact",
+  factorySaveTemplate: "factory.saveTemplate",
 
   scheduledTasksSubscribe: "scheduledTasks.subscribe",
   scheduledTasksUpsert: "scheduledTasks.upsert",
@@ -2612,6 +2641,59 @@ const WsWorkflowsDeleteDefinitionRpc = Rpc.make(WS_METHODS.workflowsDeleteDefini
   error: EnvironmentAuthorizationError,
 });
 
+const WsFactorySubscribeRpc = Rpc.make(WS_METHODS.factorySubscribe, {
+  payload: FactoryRunsSubscribeInput,
+  success: FactorySnapshot,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
+const WsFactoryListTemplatesRpc = Rpc.make(WS_METHODS.factoryListTemplates, {
+  payload: FactoryTemplatesListInput,
+  success: Schema.Array(FactoryTemplate),
+  error: Schema.Union([FactoryRequestError, EnvironmentAuthorizationError]),
+});
+
+const WsFactoryGetTemplateRpc = Rpc.make(WS_METHODS.factoryGetTemplate, {
+  payload: FactoryTemplateGetInput,
+  success: FactoryTemplateDetail,
+  error: Schema.Union([FactoryRequestError, EnvironmentAuthorizationError]),
+});
+
+const WsFactoryCreateRunRpc = Rpc.make(WS_METHODS.factoryCreateRun, {
+  payload: FactoryRunCreateInput,
+  success: FactoryRunCreateResult,
+  error: Schema.Union([FactoryRequestError, EnvironmentAuthorizationError]),
+});
+
+const WsFactoryGetRunRpc = Rpc.make(WS_METHODS.factoryGetRun, {
+  payload: FactoryRunGetInput,
+  success: FactoryRunDetail,
+  error: Schema.Union([FactoryRequestError, EnvironmentAuthorizationError]),
+});
+
+const WsFactoryCancelRunRpc = Rpc.make(WS_METHODS.factoryCancelRun, {
+  payload: FactoryRunCancelInput,
+  error: Schema.Union([FactoryRequestError, EnvironmentAuthorizationError]),
+});
+
+const WsFactoryAnswerGateRpc = Rpc.make(WS_METHODS.factoryAnswerGate, {
+  payload: FactoryGateAnswerInput,
+  error: Schema.Union([FactoryRequestError, EnvironmentAuthorizationError]),
+});
+
+const WsFactoryGetArtifactRpc = Rpc.make(WS_METHODS.factoryGetArtifact, {
+  payload: FactoryArtifactGetInput,
+  success: FactoryArtifactContent,
+  error: Schema.Union([FactoryRequestError, EnvironmentAuthorizationError]),
+});
+
+const WsFactorySaveTemplateRpc = Rpc.make(WS_METHODS.factorySaveTemplate, {
+  payload: FactoryTemplateSaveInput,
+  success: FactoryTemplateSaveResult,
+  error: Schema.Union([FactoryRequestError, EnvironmentAuthorizationError]),
+});
+
 const WsScheduledTasksSubscribeRpc = Rpc.make(WS_METHODS.scheduledTasksSubscribe, {
   payload: ScheduledTaskListInput,
   success: ScheduledTaskListResult,
@@ -2805,6 +2887,15 @@ export const WsRpcGroup = RpcGroup.make(
   WsWorkflowsGetDefinitionRpc,
   WsWorkflowsSaveDefinitionRpc,
   WsWorkflowsDeleteDefinitionRpc,
+  WsFactorySubscribeRpc,
+  WsFactoryListTemplatesRpc,
+  WsFactoryGetTemplateRpc,
+  WsFactoryCreateRunRpc,
+  WsFactoryGetRunRpc,
+  WsFactoryCancelRunRpc,
+  WsFactoryAnswerGateRpc,
+  WsFactoryGetArtifactRpc,
+  WsFactorySaveTemplateRpc,
   WsScheduledTasksSubscribeRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,

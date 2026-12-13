@@ -97,6 +97,12 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   // The server runs this file: saving it is running code there, as a terminal does.
   [WS_METHODS.workflowsSaveDefinition]: AuthTerminalOperateScope,
   [WS_METHODS.workflowsDeleteDefinition]: AuthTerminalOperateScope,
+  // A factory run starts agents, and a gate answer or a cancel decides what they do next.
+  [WS_METHODS.factoryCreateRun]: AuthOrchestrationOperateScope,
+  [WS_METHODS.factoryAnswerGate]: AuthOrchestrationOperateScope,
+  [WS_METHODS.factoryCancelRun]: AuthOrchestrationOperateScope,
+  // The server runs a saved factory definition: saving it is running agents there, as a terminal does.
+  [WS_METHODS.factorySaveTemplate]: AuthTerminalOperateScope,
   // Force stop kills agent processes, as Stop on a terminal does.
   [ORCHESTRATION_V2_WS_METHODS.forceStopThread]: AuthOrchestrationOperateScope,
   // A guest link hands thread access to someone outside, like a pairing link.

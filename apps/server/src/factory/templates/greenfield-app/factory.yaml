@@ -1,0 +1,83 @@
+schemaVersion: "0.1"
+name: greenfield-app
+description: >-
+  Builds a small new app from a one-paragraph goal: spec with a human gate,
+  build, then visual verification.
+
+codeForges:
+  - github
+
+repositories:
+  - owner: local
+    name: demo-target
+    x-t3:
+      localPath: demo-target
+
+workerDefaults:
+  harness:
+    type: claude-code
+    model: claude-opus-5-5
+    reasoningLevel: high
+    auth:
+      source: environment
+  runner: desktop-windows
+
+scorerDefaults:
+  model: claude-haiku-5-5
+  runner: desktop-windows
+  x-t3:
+    providerInstanceId: claudeAgent
+
+x-t3:
+  template:
+    tagline: Idea → gated spec → built app → looked-at proof.
+    bestFor: A small new tool, page, or service that does not exist yet.
+    pickerHint: The spec gate always opens, so you approve the shape before anything is built.
+
+blueprint:
+  worker: foreman
+  start:
+    to: spec
+  stages:
+    spec:
+      worker: spec-writer
+      inputs: The goal as written by the requester.
+      outputs: A one-page product and technical spec with acceptance checks a person can see or run.
+      prompt:
+        file: stages/spec.md
+      gates:
+        shape_signoff:
+          prompt: Review the proposed app shape. Approve to build it, or send it back with changes.
+          outputs: "'approved' to build, or 'revise' with specific feedback."
+      to:
+        - stage: spec
+          when: The gate returned 'revise' with feedback.
+        - stage: build
+          when: The spec is approved.
+    build:
+      worker: builder
+      inputs: The approved spec.
+      outputs: The running app, its start command, and the files created.
+      prompt: >-
+        Build exactly what the approved spec describes in the target project
+        folder. Keep dependencies minimal. Run the app and its checks, and
+        report the exact start command.
+      to: visual-verify
+    visual-verify:
+      worker: visual-verifier
+      inputs: The built app and the spec acceptance checks.
+      outputs: Evidence per acceptance check, including what was seen when the app was opened.
+      prompt: >-
+        Open or run the built app and check it against every acceptance
+        check in the spec. Report what you actually saw and ran. Do not fix
+        code in this station.
+      to:
+        - stage: build
+          when: Any acceptance check fails.
+        - stage: handoff
+          when: Every acceptance check passes.
+    handoff:
+      worker: foreman
+      outputs: Final summary with the start command and verification evidence.
+      prompt: Summarize what was built, how to start it, and the verification evidence.
+      to: end

@@ -323,7 +323,23 @@ const make = Effect.gen(function* () {
         if (run.status !== "completed") {
           // Interrupted or cancelled is someone stopping it; the rest is the turn dying.
           const ending = run.status === "failed" ? ("failed" as const) : ("stopped" as const);
-          return { ending, detail: run.status, reply: "" };
+          // The bare status ("failed") tells a supervisor nothing; the provider's own
+          // explanation sits on the turn's error item, so carry it into the result.
+          const errorRecords = yield* threads
+            .getThreadRecords(threadId, ["turnItems"], {
+              turnItemRunId: run.id,
+              turnItemTypes: ["error"],
+            })
+            .pipe(Effect.option);
+          const errorItem = Option.getOrUndefined(errorRecords)
+            ?.turnItems.filter((item) => item.type === "error")
+            .at(-1);
+          const detail =
+            errorItem?.type === "error"
+              ? [errorItem.title, errorItem.failure.message].filter(Boolean).join(": ") ||
+                run.status
+              : run.status;
+          return { ending, detail, reply: "" };
         }
         const records = yield* threads
           .getThreadRecords(threadId, ["messages", "turnItems", "providerTurns"], {

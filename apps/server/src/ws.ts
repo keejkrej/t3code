@@ -52,6 +52,7 @@ import {
   ProviderDriverKind,
   type ScheduledTaskListResult,
   WorkflowRequestError,
+  FactoryRequestError,
   AuthSessionId,
   ClientConnectionMethod,
   ClientDeviceType,
@@ -164,6 +165,7 @@ import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts"
 import * as DocumentText from "./provider/DocumentText.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
+import * as FactoryServiceModule from "./factory/FactoryService.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
 import * as FeedbackStore from "./feedback/FeedbackStore.ts";
@@ -2089,6 +2091,9 @@ export const layerWsRpc = (
       // The service's messages are built from its own attributes, so they are safe to send.
       const toWorkflowRequestError = (error: Workflows.WorkflowError) =>
         new WorkflowRequestError({ message: error.message });
+      const factories = yield* FactoryServiceModule.FactoryService;
+      const toFactoryRequestError = (error: FactoryServiceModule.FactoryError) =>
+        new FactoryRequestError({ message: error.message });
       const secretRequests = yield* SecretRequests.SecretRequests;
       const feedbackStore = yield* FeedbackStore.FeedbackStore;
       const guestShares = yield* GuestShareService.GuestShareService;
@@ -3230,6 +3235,32 @@ export const layerWsRpc = (
         [WS_METHODS.workflowsSaveDefinition]: (input) =>
           workflowDefinitions.save(input.name, input.source),
         [WS_METHODS.workflowsDeleteDefinition]: (input) => workflowDefinitions.remove(input.name),
+        [WS_METHODS.factorySubscribe]: (_input) => factories.subscribe(),
+        [WS_METHODS.factoryListTemplates]: (_input) =>
+          factories.listTemplates.pipe(Effect.mapError(toFactoryRequestError)),
+        [WS_METHODS.factoryGetTemplate]: (input) =>
+          factories.getTemplate(input.templateId).pipe(Effect.mapError(toFactoryRequestError)),
+        [WS_METHODS.factoryCreateRun]: (input) =>
+          factories.createRun(input).pipe(Effect.mapError(toFactoryRequestError)),
+        [WS_METHODS.factoryGetRun]: (input) =>
+          factories.getRun(input.runId).pipe(Effect.mapError(toFactoryRequestError)),
+        [WS_METHODS.factoryCancelRun]: (input) =>
+          factories
+            .cancelRun(input.runId, input.reason)
+            .pipe(Effect.mapError(toFactoryRequestError)),
+        [WS_METHODS.factoryAnswerGate]: (input) =>
+          factories
+            .answerGate({
+              gateId: input.gateId,
+              decision: input.decision,
+              ...(input.feedback === undefined ? {} : { feedback: input.feedback }),
+              decidedBy: "human",
+            })
+            .pipe(Effect.mapError(toFactoryRequestError)),
+        [WS_METHODS.factoryGetArtifact]: (input) =>
+          factories.getArtifact(input.artifactId).pipe(Effect.mapError(toFactoryRequestError)),
+        [WS_METHODS.factorySaveTemplate]: (input) =>
+          factories.saveTemplateFile(input).pipe(Effect.mapError(toFactoryRequestError)),
         [WS_METHODS.scheduledTasksSubscribe]: (_input) =>
           scheduledTasks.subscribeList().pipe(Stream.map(withVisibleWebhookUrls)),
         [WS_METHODS.scheduledTasksUpsert]: (input) => scheduledTasks.upsert(input),
