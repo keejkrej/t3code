@@ -1,0 +1,67 @@
+name: Factory desktop builds (fork)
+
+# Fork-only helper: builds an unsigned macOS dmg of the factory branch on
+# GitHub-hosted runners. Upstream's release workflows need Blacksmith
+# runners and signing secrets this fork does not have, so this reuses their
+# setup steps with the untrusted-bundle (unsigned, no prepared compile
+# cache) configuration upstream itself uses for PR previews.
+
+on:
+  push:
+    branches: [factory-builds]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    name: macOS dmg (arm64, unsigned)
+    runs-on: macos-14
+    timeout-minutes: 60
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      T3CODE_DESKTOP_UNTRUSTED_BUNDLE: "true"
+      T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR: "true"
+    steps:
+      # Same manual checkout as release-desktop.yml: actions/checkout's
+      # credential cleanup fails on the orphaned gitlinks in .repos.
+      - name: Checkout
+        shell: bash
+        env:
+          GIT_TERMINAL_PROMPT: "0"
+        run: |
+          set -euo pipefail
+          git init .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git -c checkout.workers=0 checkout --detach FETCH_HEAD
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/desktop... --filter=t3... --filter=@t3tools/scripts... --filter=@t3tools/web...
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+          targets: aarch64-apple-darwin
+
+      - name: Build resource monitor
+        shell: bash
+        run: cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target aarch64-apple-darwin
+
+      - name: Build desktop artifact
+        shell: bash
+        run: node scripts/build-desktop-artifact.ts --platform mac --target dmg --arch arm64 --build-version 0.1.16 --verbose
+
+      - name: Upload dmg
+        uses: actions/upload-artifact@v4
+        with:
+          name: t3-code-factory-macos-arm64
+          path: |
+            release/*.dmg
+            release/*.dmg.blockmap
+          if-no-files-found: error
