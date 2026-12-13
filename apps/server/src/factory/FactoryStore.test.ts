@@ -7,7 +7,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
 import * as ServerConfig from "../config.ts";
-import FactoryRunsMigration from "../persistence/Migrations/136_FactoryRuns.ts";
+import FactoryRunsMigration from "../persistence/Migrations/137_FactoryRuns.ts";
 import * as FactoryStore from "./FactoryStore.ts";
 
 const withStore = <A, E>(use: Effect.Effect<A, E, FactoryStore.FactoryStore>) =>
