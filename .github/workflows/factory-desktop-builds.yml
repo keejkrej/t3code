@@ -17,7 +17,7 @@ permissions:
 jobs:
   mac:
     name: macOS dmg (arm64, unsigned)
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 60
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
