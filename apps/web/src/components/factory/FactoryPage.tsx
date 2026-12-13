@@ -2,9 +2,7 @@ import {
   type EnvironmentId,
   type FactoryGate,
   type FactoryRunDetail,
-  type FactoryRunStatus,
   type FactoryStage,
-  type FactoryStageRunStatus,
   type FactoryTemplate as FactoryTemplateType,
   type ModelSelection,
 } from "@t3tools/contracts";
@@ -35,35 +33,14 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "..
 import { ScrollArea } from "../ui/scroll-area";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Skeleton } from "../ui/skeleton";
-import { Spinner } from "../ui/spinner";
 import { Textarea } from "../ui/textarea";
 import { FactoryDefinitionEditor } from "./FactoryDefinitionEditor";
+import { FactoryGraph } from "./FactoryGraph";
+import {
+  factoryStatusLabel as statusLabel,
+  factoryStatusVariant as statusVariant,
+} from "./factoryStatus";
 import { StageAgentPicker } from "./StageAgentPicker";
-
-type BadgeVariant = "secondary" | "info" | "warning" | "success" | "error" | "outline";
-
-const statusVariant = (status: FactoryRunStatus | FactoryStageRunStatus): BadgeVariant => {
-  switch (status) {
-    case "running":
-    case "dispatching":
-      return "info";
-    case "waiting_gate":
-    case "blocked":
-      return "warning";
-    case "succeeded":
-    case "routed":
-      return "success";
-    case "failed":
-      return "error";
-    case "queued":
-    case "draft":
-      return "secondary";
-    default:
-      return "outline";
-  }
-};
-
-const statusLabel = (status: string): string => status.replaceAll("_", " ");
 
 export default memo(function FactoryPage() {
   const gt = useGT();
@@ -314,6 +291,19 @@ export default memo(function FactoryPage() {
           <div className="min-w-0 flex-1">
             {environmentId && selectedRun ? (
               <FactoryRunView environmentId={environmentId} runId={selectedRun.runId} />
+            ) : template ? (
+              <div className="flex h-full flex-col gap-3 p-4">
+                <div>
+                  <h2 className="text-sm font-semibold">{template.name}</h2>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    <T>
+                      This is the line your goal will travel. Describe what you want on the left,
+                      and the same diagram lights up station by station as the factory runs.
+                    </T>
+                  </p>
+                </div>
+                <FactoryGraph stages={template.stages} selectedStage={null} />
+              </div>
             ) : (
               <Empty>
                 <EmptyHeader>
@@ -499,74 +489,13 @@ const FactoryRunView = memo(function FactoryRunView(props: {
 
         <FactoryGates environmentId={props.environmentId} detail={data} />
 
-        <div className="flex flex-wrap items-stretch gap-2">
-          {data.stages.map((stage, index) => {
-            const stageRun = latestByStage.get(stage.name);
-            const status = stageRun?.status ?? "pending";
-            const isShown = shownStage === stage.name;
-            return (
-              <div key={stage.name} className="flex items-stretch gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSelectedStage(stage.name)}
-                  className={cn(
-                    "flex w-44 flex-col gap-1 rounded-md border px-3 py-2.5 text-left",
-                    isShown
-                      ? "border-ring bg-accent/40"
-                      : "border-border bg-background hover:bg-accent/25",
-                    (status === "running" || status === "dispatching") && "border-info/50",
-                  )}
-                >
-                  <span className="flex items-center gap-1.5 text-xs font-medium">
-                    {(status === "running" || status === "dispatching") && (
-                      <Spinner className="size-3" />
-                    )}
-                    {stage.name}
-                  </span>
-                  <span className="text-2xs text-muted-foreground">
-                    {stageRun?.binding
-                      ? `${stageRun.binding.instanceId} · ${stageRun.binding.model ?? ""}`
-                      : stage.worker}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <Badge variant={statusVariant(status)} size="sm">
-                      {statusLabel(status)}
-                    </Badge>
-                    {stageRun && stageRun.attempt > 1 ? (
-                      <span className="text-2xs text-muted-foreground">×{stageRun.attempt}</span>
-                    ) : null}
-                  </span>
-                  {stageRun?.routeTo ? (
-                    <span className="flex items-center gap-0.5 text-2xs text-muted-foreground">
-                      <ArrowRightIcon aria-hidden className="size-3" />
-                      {stageRun.routeTo}
-                      {stageRun.routeDecidedBy ? ` · ${stageRun.routeDecidedBy}` : ""}
-                    </span>
-                  ) : null}
-                </button>
-                {index < data.stages.length - 1 ? (
-                  <ArrowRightIcon
-                    aria-hidden
-                    className="my-auto size-4 shrink-0 text-muted-foreground"
-                  />
-                ) : null}
-              </div>
-            );
-          })}
-          <div className="flex items-center gap-2">
-            <ArrowRightIcon aria-hidden className="size-4 text-muted-foreground" />
-            <span
-              className={cn(
-                "rounded-md border px-3 py-2.5 text-xs font-medium",
-                data.run.status === "succeeded"
-                  ? "border-success/50 bg-success/8"
-                  : "border-border text-muted-foreground",
-              )}
-            >
-              <T>End</T>
-            </span>
-          </div>
-        </div>
+        <FactoryGraph
+          stages={data.stages}
+          stageRuns={latestByStage}
+          runStatus={data.run.status}
+          selectedStage={shownStage}
+          onSelectStage={setSelectedStage}
+        />
 
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
           <div className="min-w-0">
