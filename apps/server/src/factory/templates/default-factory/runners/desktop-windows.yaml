@@ -1,0 +1,18 @@
+description: >-
+  Desktop runner. Work executes on this Windows machine through the agents
+  already installed and signed in under T3 Code, instead of a cloud sandbox.
+platform:
+  os: windows
+  arch: x86_64
+setupCommands:
+  - node --version
+  - git --version
+x-t3:
+  kind: desktop
+  host: local-machine
+  shell: powershell
+  isolation: shared-project-folder
+  note: >-
+    OFS runners describe cloud sandboxes. On the desktop the sandbox is your
+    own machine and the project folder you picked. Use T3 worktrees from the
+    T3 UI when you want per-thread isolation for a manual follow-up.

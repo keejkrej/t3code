@@ -1,0 +1,75 @@
+schemaVersion: "0.1"
+name: fast-bugfix
+description: >-
+  Short line for a well-described bug: reproduce, fix, prove. No spec station.
+
+codeForges:
+  - github
+
+repositories:
+  - owner: local
+    name: demo-target
+    x-t3:
+      localPath: demo-target
+
+workerDefaults:
+  harness:
+    type: codex
+    model: gpt-6.2-sol
+    reasoningLevel: medium
+    auth:
+      source: environment
+  runner: desktop-windows
+
+scorerDefaults:
+  model: claude-haiku-5-5
+  runner: desktop-windows
+  x-t3:
+    providerInstanceId: claudeAgent
+
+x-t3:
+  template:
+    tagline: Reproduce → fix → prove, for one clear bug.
+    bestFor: A bug report with steps to reproduce or a failing test.
+    pickerHint: Skips spec and review. Pick Default Factory when the cause is unknown.
+
+blueprint:
+  worker: foreman
+  start:
+    to: reproduce
+  stages:
+    reproduce:
+      worker: implementer
+      inputs: The bug report as the goal, plus the target project folder.
+      outputs: A failing check or reproduction that demonstrates the bug, or an explicit cannot-reproduce report.
+      prompt: >-
+        Reproduce the bug before touching behavior code. Prefer adding or
+        running a failing test. Report the exact command and output.
+      to:
+        - stage: fix
+          when: The bug reproduces with a failing check.
+        - stage: handoff
+          when: The bug cannot be reproduced after a real attempt.
+    fix:
+      worker: implementer
+      inputs: The reproduction evidence.
+      outputs: The smallest fix that turns the reproduction green, with files changed.
+      prompt: >-
+        Fix the root cause with the smallest change that makes the
+        reproduction pass. Do not refactor beyond the bug.
+      to: verify
+    verify:
+      worker: verifier
+      inputs: The fix report.
+      outputs: Fresh full-suite results with pass or fail per check.
+      prompt: Run the whole project test suite fresh and report real output.
+      to:
+        - stage: fix
+          when: Any test fails.
+        - stage: handoff
+          when: The full suite passes.
+    handoff:
+      worker: foreman
+      outputs: Final summary with root cause, fix, and evidence.
+      prompt: Summarize root cause, fix, and verification evidence for the requester.
+      to: end

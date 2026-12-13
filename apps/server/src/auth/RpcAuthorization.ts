@@ -149,6 +149,12 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.workflowsGet]: AuthOrchestrationReadScope,
   [WS_METHODS.workflowsAbout]: AuthOrchestrationReadScope,
   [WS_METHODS.workflowsGetDefinition]: AuthFilesystemReadScope,
+  [WS_METHODS.factorySubscribe]: AuthOrchestrationReadScope,
+  [WS_METHODS.factoryListTemplates]: AuthOrchestrationReadScope,
+  [WS_METHODS.factoryGetRun]: AuthOrchestrationReadScope,
+  // Definitions and run artifacts are files the server reads back, as a workflow definition is.
+  [WS_METHODS.factoryGetTemplate]: AuthFilesystemReadScope,
+  [WS_METHODS.factoryGetArtifact]: AuthFilesystemReadScope,
   [WS_METHODS.secretsAnswerRequest]: AuthOrchestrationOperateScope,
   [WS_METHODS.agentFeedbackAnswerRequest]: AuthOrchestrationOperateScope,
   // Delivery logs hold request bodies, so they need the same scope as the URL.

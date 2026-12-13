@@ -1924,6 +1924,20 @@ export function createServerEnvironmentAtoms<R, E>(
     const live = workflowsLive({ environmentId, input: {} });
     return (get: Atom.AtomContext) => Option.getOrUndefined(AsyncResult.value(get(live)));
   };
+  // A factory snapshot is already the whole supervised state; no folding needed.
+  const factoryLive = createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+    label: "environment-data:server:factory:live",
+    tag: WS_METHODS.factorySubscribe,
+  });
+  const liveFactorySnapshot = (environmentId: EnvironmentId) => {
+    const live = factoryLive({ environmentId, input: {} });
+    return (get: Atom.AtomContext) => Option.getOrUndefined(AsyncResult.value(get(live)));
+  };
+  const factoryRunConcurrency = {
+    mode: "singleFlight" as const,
+    key: ({ environmentId, input }: { environmentId: EnvironmentId; input: { runId: string } }) =>
+      JSON.stringify([environmentId, input.runId]),
+  };
   // Keyed by a JSON array of environment ids, like the compaction notice, to read them as one.
   const workflowsLiveAcross = Atom.family((environmentIdsKey: string) => {
     const sources = (JSON.parse(environmentIdsKey) as EnvironmentId[]).map((environmentId) => ({
@@ -2211,6 +2225,65 @@ export function createServerEnvironmentAtoms<R, E>(
       refreshTrigger: ({ environmentId }) => {
         const snapshot = liveWorkflowSnapshot(environmentId);
         return Atom.make((get) => snapshot(get)?.definition?.revision);
+      },
+    }),
+    factoryLive,
+    factoryRun: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:factory:run",
+      tag: WS_METHODS.factoryGetRun,
+      refreshTrigger: ({ environmentId, input }) => {
+        const snapshot = liveFactorySnapshot(environmentId);
+        return Atom.make((get) => {
+          const run = snapshot(get)?.runs.find((entry) => entry.runId === input.runId);
+          return run ? `${run.status}:${run.updatedAt}:${run.stepCount}` : undefined;
+        });
+      },
+      isFinal: (detail) => detail.run.endedAt !== null,
+    }),
+    factoryTemplate: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:factory:template",
+      tag: WS_METHODS.factoryGetTemplate,
+    }),
+    factoryArtifact: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:factory:artifact",
+      tag: WS_METHODS.factoryGetArtifact,
+    }),
+    factoryCreateRun: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:factory:create-run",
+      tag: WS_METHODS.factoryCreateRun,
+      concurrency: { mode: "singleFlight", key: ({ environmentId }) => environmentId },
+    }),
+    factoryCancelRun: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:factory:cancel-run",
+      tag: WS_METHODS.factoryCancelRun,
+      concurrency: factoryRunConcurrency,
+    }),
+    factoryAnswerGate: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:factory:answer-gate",
+      tag: WS_METHODS.factoryAnswerGate,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({
+          environmentId,
+          input,
+        }: {
+          environmentId: EnvironmentId;
+          input: { gateId: number };
+        }) => JSON.stringify([environmentId, input.gateId]),
+      },
+    }),
+    factorySaveTemplate: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:factory:save-template",
+      tag: WS_METHODS.factorySaveTemplate,
+      concurrency: {
+        mode: "serial",
+        key: ({
+          environmentId,
+          input,
+        }: {
+          environmentId: EnvironmentId;
+          input: { templateId: string };
+        }) => JSON.stringify([environmentId, input.templateId]),
       },
     }),
     scheduledTasksLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {

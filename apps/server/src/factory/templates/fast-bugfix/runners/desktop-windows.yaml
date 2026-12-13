@@ -1,0 +1,11 @@
+description: Desktop runner on this Windows machine via T3 Code agents.
+platform:
+  os: windows
+  arch: x86_64
+setupCommands:
+  - node --version
+x-t3:
+  kind: desktop
+  host: local-machine
+  shell: powershell
+  isolation: shared-project-folder
